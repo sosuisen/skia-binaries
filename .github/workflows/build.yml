@@ -54,21 +54,28 @@ jobs:
             target: x86_64-pc-windows-msvc
             features: ganesh,gl,svg,textlayout,vulkan,webp
           # Windows on ARM64 gets the same four sets as Windows on x64.
+          # `cl` goes to clang-cl through the variable `CL`. With this definition, the C++
+          # code of Skia does not call the vector helpers of the C++ library of the runner.
+          # An older Visual Studio does not have all of them, and its link fails.
           - name: windows-arm64-app
             os: windows-11-arm
+            cl: -D_USE_STD_VECTOR_ALGORITHMS=0
             target: aarch64-pc-windows-msvc
             features: ganesh,gl,pdf,svg,textlayout,vulkan,webp
           - name: windows-arm64-app-static
             os: windows-11-arm
+            cl: -D_USE_STD_VECTOR_ALGORITHMS=0
             target: aarch64-pc-windows-msvc
             features: ganesh,gl,pdf,svg,textlayout,vulkan,webp
             rustflags: -C target-feature=+crt-static
           - name: windows-arm64-plain
             os: windows-11-arm
+            cl: -D_USE_STD_VECTOR_ALGORITHMS=0
             target: aarch64-pc-windows-msvc
             features: pdf,svg,textlayout,webp
           - name: windows-arm64-freya
             os: windows-11-arm
+            cl: -D_USE_STD_VECTOR_ALGORITHMS=0
             target: aarch64-pc-windows-msvc
             features: ganesh,gl,svg,textlayout,vulkan,webp
           - name: macos-app
@@ -162,6 +169,7 @@ jobs:
         env:
           BUILD_ARTIFACTSTAGINGDIRECTORY: ${{ runner.temp }}
           RUSTFLAGS: ${{ matrix.rustflags }}
+          CL: ${{ matrix.cl }}
         run: cargo build -p freya-skia-safe --release --features "${{ matrix.features }}" --target ${{ matrix.target }}
 
       - name: Pack the file
