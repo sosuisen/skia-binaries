@@ -10,19 +10,27 @@ feature. This repository builds the same Skia with `pdf` and keeps the files in 
 
 The tag of a Release is a version of `freya-skia-safe`, for example `0.104.0`.
 
-Each Release has six files, two for each target.
+Each Release has ten files.
 
-| Target | Features |
-|---|---|
-| `x86_64-pc-windows-msvc` | `ganesh,gl,pdf,svg,textlayout,vulkan,webp` |
-| `x86_64-pc-windows-msvc` | `pdf,svg,textlayout,webp` |
-| `aarch64-apple-darwin` | `ganesh,metal,pdf,svg,textlayout,webp` |
-| `aarch64-apple-darwin` | `pdf,svg,textlayout,webp` |
-| `x86_64-unknown-linux-gnu` | `ganesh,gl,pdf,svg,textlayout,vulkan,wayland,webp,x11` |
-| `x86_64-unknown-linux-gnu` | `pdf,svg,textlayout,webp` |
+| Target | Features | Flags |
+|---|---|---|
+| `x86_64-pc-windows-msvc` | `ganesh,gl,pdf,svg,textlayout,vulkan,webp` | |
+| `x86_64-pc-windows-msvc` | `ganesh,gl,pdf,svg,textlayout,vulkan,webp` | `+crt-static` |
+| `x86_64-pc-windows-msvc` | `pdf,svg,textlayout,webp` | |
+| `x86_64-pc-windows-msvc` | `ganesh,gl,svg,textlayout,vulkan,webp` | |
+| `aarch64-apple-darwin` | `ganesh,metal,pdf,svg,textlayout,webp` | |
+| `aarch64-apple-darwin` | `pdf,svg,textlayout,webp` | |
+| `aarch64-apple-darwin` | `ganesh,metal,svg,textlayout,webp` | |
+| `x86_64-unknown-linux-gnu` | `ganesh,gl,pdf,svg,textlayout,vulkan,wayland,webp,x11` | |
+| `x86_64-unknown-linux-gnu` | `pdf,svg,textlayout,webp` | |
+| `x86_64-unknown-linux-gnu` | `ganesh,gl,svg,textlayout,vulkan,wayland,webp,x11` | |
 
-The first set of each target is what a Freya app turns on, and `pdf`. The second set is for
-a crate that draws without a window.
+- The sets with `ganesh` and `pdf` are what a Freya app turns on, and `pdf`.
+- The set with `+crt-static` is for a Windows build that links the C runtime statically.
+- The sets with only `pdf,svg,textlayout,webp` are for a crate that draws without a window.
+- The sets with `ganesh` and no `pdf` are the same as the files of Freya. A workspace has one
+  address for all its builds. A crate of the workspace that is built alone and does not
+  write PDF files asks for such a file.
 
 ## How to use the files
 
@@ -47,8 +55,12 @@ needs LLVM, Ninja and Python.
 2. Run it with the version of `freya-skia-safe`. The version must be a tag of
    marc2332/rust-skia.
 
-The workflow builds the six files and puts them in the Release of that version. It makes the
-Release when there is none. It replaces files of the same name.
+The workflow builds the ten files and puts them in the Release of that version. It makes the
+Release when there is none.
+
+It does not replace a file that the Release already has. The build script checks no
+checksum, so a file must not change after an app has started to use it. To build a file
+again, delete it from the Release first.
 
 ## Licenses
 
