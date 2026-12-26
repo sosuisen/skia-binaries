@@ -10,7 +10,7 @@ feature. This repository builds the same Skia with `pdf` and keeps the files in 
 
 The tag of a Release is a version of `freya-skia-safe`, for example `0.104.0`.
 
-Each Release has ten files.
+Each Release has fourteen files.
 
 | Target | Features | Flags |
 |---|---|---|
@@ -18,6 +18,10 @@ Each Release has ten files.
 | `x86_64-pc-windows-msvc` | `ganesh,gl,pdf,svg,textlayout,vulkan,webp` | `+crt-static` |
 | `x86_64-pc-windows-msvc` | `pdf,svg,textlayout,webp` | |
 | `x86_64-pc-windows-msvc` | `ganesh,gl,svg,textlayout,vulkan,webp` | |
+| `aarch64-pc-windows-msvc` | `ganesh,gl,pdf,svg,textlayout,vulkan,webp` | |
+| `aarch64-pc-windows-msvc` | `ganesh,gl,pdf,svg,textlayout,vulkan,webp` | `+crt-static` |
+| `aarch64-pc-windows-msvc` | `pdf,svg,textlayout,webp` | |
+| `aarch64-pc-windows-msvc` | `ganesh,gl,svg,textlayout,vulkan,webp` | |
 | `aarch64-apple-darwin` | `ganesh,metal,pdf,svg,textlayout,webp` | |
 | `aarch64-apple-darwin` | `pdf,svg,textlayout,webp` | |
 | `aarch64-apple-darwin` | `ganesh,metal,svg,textlayout,webp` | |
@@ -31,6 +35,9 @@ Each Release has ten files.
 - The sets with `ganesh` and no `pdf` are the same as the files of Freya. A workspace has one
   address for all its builds. A crate of the workspace that is built alone and does not
   write PDF files asks for such a file.
+- Freya has no file with `gl` and `vulkan` for `aarch64-pc-windows-msvc`. The four files for
+  that target are all new. Without them, a Freya app on Windows on ARM64 builds Skia from
+  source.
 
 ## How to use the files
 
@@ -55,7 +62,7 @@ needs LLVM, Ninja and Python.
 2. Run it with the version of `freya-skia-safe`. The version must be a tag of
    marc2332/rust-skia.
 
-The workflow builds the ten files and puts them in the Release of that version. It makes the
+The workflow builds the fourteen files and puts them in the Release of that version. It makes the
 Release when there is none.
 
 It does not replace a file that the Release already has. The build script checks no
