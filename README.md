@@ -32,7 +32,8 @@ Each Release has fourteen files.
 - The sets with `ganesh` and `pdf` are what a Freya app turns on, and `pdf`.
 - The set with `+crt-static` is for a Windows build that links the C runtime statically.
 - The sets with only `pdf,svg,textlayout,webp` are for a crate that draws without a window.
-- The sets with `ganesh` and no `pdf` are the same as the files of Freya. A workspace has one
+- The sets with `ganesh` and no `pdf` are the same as the files of Freya, where Freya has
+  such a file. A workspace has one
   address for all its builds. A crate of the workspace that is built alone and does not
   write PDF files asks for such a file.
 - Freya has no file with `gl` and `vulkan` for `aarch64-pc-windows-msvc`. The four files for
