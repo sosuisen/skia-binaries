@@ -1,0 +1,159 @@
+# Builds Skia with the `pdf` feature and puts it in a Release of this repository.
+#
+# Start it by hand with the version of `freya-skia-safe`, for example `0.104.0`.
+# The version is a tag of marc2332/rust-skia. The Release gets the same tag.
+#
+# Each job of `build` builds one file: one target with one set of features.
+# The name of the file is `skia-binaries-<key>.tar.gz`. The build script of
+# `freya-skia-bindings` makes the key from the Skia version, the target and the features.
+#
+# The steps follow the workflows of marc2332/rust-skia that build its own files.
+name: build
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version of freya-skia-safe, for example 0.104.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The features of an app are those that Freya turns on for the target, and `pdf`.
+          - name: windows-app
+            os: windows-2022
+            target: x86_64-pc-windows-msvc
+            features: ganesh,gl,pdf,svg,textlayout,vulkan,webp
+          - name: windows-plain
+            os: windows-2022
+            target: x86_64-pc-windows-msvc
+            features: pdf,svg,textlayout,webp
+          - name: macos-app
+            os: macos-15
+            target: aarch64-apple-darwin
+            features: ganesh,metal,pdf,svg,textlayout,webp
+          - name: macos-plain
+            os: macos-15
+            target: aarch64-apple-darwin
+            features: pdf,svg,textlayout,webp
+          - name: linux-app
+            os: ubuntu-24.04
+            container: ghcr.io/marc2332/rust-skia-linux:latest
+            target: x86_64-unknown-linux-gnu
+            features: ganesh,gl,pdf,svg,textlayout,vulkan,wayland,webp,x11
+          - name: linux-plain
+            os: ubuntu-24.04
+            container: ghcr.io/marc2332/rust-skia-linux:latest
+            target: x86_64-unknown-linux-gnu
+            features: pdf,svg,textlayout,webp
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 180
+    env:
+      SKIA_DEBUG: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: marc2332/rust-skia
+          ref: ${{ inputs.version }}
+          submodules: true
+
+      - name: Let git read the folders in the container
+        if: runner.os == 'Linux'
+        run: git config --global --add safe.directory '*'
+
+      - name: Use the Rust of the container
+        if: runner.os == 'Linux'
+        run: (cd /github/home && ln -s /root/.cargo)
+
+      - name: Use the Clang of Xcode and the same oldest macOS as rust-skia
+        if: runner.os == 'macOS'
+        run: |
+          echo "CC=$(xcrun --find clang)" >> "$GITHUB_ENV"
+          echo "CXX=$(xcrun --find clang++)" >> "$GITHUB_ENV"
+          echo "MACOSX_DEPLOYMENT_TARGET=10.14" >> "$GITHUB_ENV"
+
+      - name: Install Ninja
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Upgrade LLVM and install Ninja
+        if: runner.os == 'Windows'
+        run: |
+          choco upgrade llvm
+          choco install ninja
+
+      - name: Update Rust
+        shell: bash
+        run: |
+          rustup update stable
+          rustup default stable
+          rustup target add ${{ matrix.target }}
+
+      - name: Build Skia
+        shell: bash
+        env:
+          BUILD_ARTIFACTSTAGINGDIRECTORY: ${{ runner.temp }}
+        run: cargo build -p freya-skia-safe --release --features "${{ matrix.features }}" --target ${{ matrix.target }}
+
+      - name: Pack the file
+        shell: bash
+        env:
+          STAGING: ${{ runner.temp }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          cd "$STAGING"
+          tag=$(cat skia-binaries/tag.txt)
+          if [ "$tag" != "$VERSION" ]; then
+            echo "::error::The build is for $tag, not for $VERSION."
+            exit 1
+          fi
+          key=$(cat skia-binaries/key.txt)
+          mkdir packed
+          tar -czf "packed/skia-binaries-$key.tar.gz" skia-binaries
+          ls -l packed
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ runner.temp }}/packed/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  # Puts the files in the Release only when every build passed, so that a Release is whole.
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: files
+          merge-multiple: true
+
+      - name: Put the files in the Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          ls -l files
+          if ! gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Skia for freya-skia-safe $VERSION" \
+              --notes "Skia built with the pdf feature from marc2332/rust-skia at the tag $VERSION."
+          fi
+          gh release upload "$VERSION" files/*.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
