@@ -3,7 +3,7 @@
 # Start it by hand with the version of `freya-skia-safe`, for example `0.104.0`.
 # The version is a tag of marc2332/rust-skia. The Release gets the same tag.
 #
-# Each job of `build` builds one file: one target with one set of features.
+# Each job of `build` builds one file: one target with one set of features and flags.
 # The name of the file is `skia-binaries-<key>.tar.gz`. The build script of
 # `freya-skia-bindings` makes the key from the Skia version, the target and the features.
 #
@@ -36,10 +36,23 @@ jobs:
             os: windows-2022
             target: x86_64-pc-windows-msvc
             features: ganesh,gl,pdf,svg,textlayout,vulkan,webp
+          # An installer links the C runtime statically. The key of such a build ends
+          # with `-static`.
+          - name: windows-app-static
+            os: windows-2022
+            target: x86_64-pc-windows-msvc
+            features: ganesh,gl,pdf,svg,textlayout,vulkan,webp
+            rustflags: -C target-feature=+crt-static
           - name: windows-plain
             os: windows-2022
             target: x86_64-pc-windows-msvc
             features: pdf,svg,textlayout,webp
+          # The features of a Freya app without `pdf`, for a crate that is built alone and
+          # does not write PDF files. One address must serve every build of a workspace.
+          - name: windows-freya
+            os: windows-2022
+            target: x86_64-pc-windows-msvc
+            features: ganesh,gl,svg,textlayout,vulkan,webp
           - name: macos-app
             os: macos-15
             target: aarch64-apple-darwin
@@ -48,6 +61,10 @@ jobs:
             os: macos-15
             target: aarch64-apple-darwin
             features: pdf,svg,textlayout,webp
+          - name: macos-freya
+            os: macos-15
+            target: aarch64-apple-darwin
+            features: ganesh,metal,svg,textlayout,webp
           - name: linux-app
             os: ubuntu-24.04
             container: ghcr.io/marc2332/rust-skia-linux:latest
@@ -58,6 +75,11 @@ jobs:
             container: ghcr.io/marc2332/rust-skia-linux:latest
             target: x86_64-unknown-linux-gnu
             features: pdf,svg,textlayout,webp
+          - name: linux-freya
+            os: ubuntu-24.04
+            container: ghcr.io/marc2332/rust-skia-linux:latest
+            target: x86_64-unknown-linux-gnu
+            features: ganesh,gl,svg,textlayout,vulkan,wayland,webp,x11
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.container }}
@@ -107,6 +129,7 @@ jobs:
         shell: bash
         env:
           BUILD_ARTIFACTSTAGINGDIRECTORY: ${{ runner.temp }}
+          RUSTFLAGS: ${{ matrix.rustflags }}
         run: cargo build -p freya-skia-safe --release --features "${{ matrix.features }}" --target ${{ matrix.target }}
 
       - name: Pack the file
@@ -133,7 +156,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Puts the files in the Release only when every build passed, so that a Release is whole.
+  # Runs only when every build passed.
+  # It does not replace a file that the Release already has. The build script checks no
+  # checksum, so a file must not change after an app has started to use it.
+  # To build a file again, delete it from the Release by hand first.
   release:
     needs: build
     runs-on: ubuntu-latest
@@ -156,4 +182,13 @@ jobs:
               --title "Skia for freya-skia-safe $VERSION" \
               --notes "Skia built with the pdf feature from marc2332/rust-skia at the tag $VERSION."
           fi
-          gh release upload "$VERSION" files/*.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
+          present=$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          for file in files/*.tar.gz; do
+            name=$(basename "$file")
+            if printf '%s\n' "$present" | grep -qxF "$name"; then
+              echo "Kept the file of the Release: $name"
+            else
+              gh release upload "$VERSION" "$file" --repo "$GITHUB_REPOSITORY"
+              echo "Added: $name"
+            fi
+          done
